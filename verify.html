@@ -1,0 +1,491 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1" />
+  <title>Proof Picture — Offline Evidence Verifier</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      --bg: #0f1115;
+      --card: #171a21;
+      --border: #2a2f3a;
+      --text: #e6e9ef;
+      --muted: #9aa3b2;
+      --valid-bg: #0f291e;
+      --valid-border: #1e6b48;
+      --valid-text: #4ade80;
+      --invalid-bg: #2e1215;
+      --invalid-border: #7f1d1d;
+      --invalid-text: #f87171;
+      --accent: #3b82f6;
+    }
+    @media (prefers-color-scheme: light) {
+      :root {
+        --bg: #f6f8fa;
+        --card: #ffffff;
+        --border: #d0d7de;
+        --text: #1f2328;
+        --muted: #57606a;
+        --valid-bg: #dafbe1;
+        --valid-border: #2da44e;
+        --valid-text: #116329;
+        --invalid-bg: #ffebe9;
+        --invalid-border: #cf222e;
+        --invalid-text: #82071e;
+        --accent: #0969da;
+      }
+    }
+    * { box-sizing: border-box; }
+    body {
+      margin: 0;
+      padding: 2rem 1rem;
+      font-family: system-ui, -apple-system, Segoe UI, Roboto, sans-serif;
+      background: var(--bg);
+      color: var(--text);
+      line-height: 1.5;
+    }
+    main {
+      max-width: 720px;
+      margin: 0 auto;
+    }
+    h1 {
+      font-size: 1.4rem;
+      margin: 0 0 0.35rem;
+    }
+    .subtitle {
+      margin: 0 0 1.5rem;
+      color: var(--muted);
+      font-size: 0.92rem;
+    }
+    .dropzone {
+      background: var(--card);
+      border: 2px dashed var(--border);
+      border-radius: 10px;
+      padding: 2rem 1.25rem;
+      text-align: center;
+      cursor: pointer;
+      transition: border-color 0.15s ease;
+    }
+    .dropzone.dragover {
+      border-color: var(--accent);
+    }
+    .dropzone p {
+      margin: 0.35rem 0;
+    }
+    .btn {
+      display: inline-block;
+      margin-top: 0.75rem;
+      padding: 0.5rem 1rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--accent);
+      color: #fff;
+      font-weight: 600;
+      font-size: 0.9rem;
+      cursor: pointer;
+    }
+    input[type="file"] { display: none; }
+    details {
+      margin-top: 1rem;
+      background: var(--card);
+      border: 1px solid var(--border);
+      border-radius: 8px;
+      padding: 0.75rem 1rem;
+      font-size: 0.88rem;
+    }
+    summary {
+      cursor: pointer;
+      font-weight: 600;
+      color: var(--muted);
+    }
+    .field {
+      margin-top: 0.75rem;
+    }
+    .field label {
+      display: block;
+      margin-bottom: 0.25rem;
+      color: var(--muted);
+    }
+    .field input[type="text"] {
+      width: 100%;
+      padding: 0.5rem 0.65rem;
+      border-radius: 6px;
+      border: 1px solid var(--border);
+      background: var(--bg);
+      color: var(--text);
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+      font-size: 0.82rem;
+    }
+    .result {
+      margin-top: 1.25rem;
+      border-radius: 10px;
+      padding: 1.15rem 1.25rem;
+      border: 1px solid var(--border);
+      background: var(--card);
+      display: none;
+    }
+    .result.valid {
+      display: block;
+      background: var(--valid-bg);
+      border-color: var(--valid-border);
+    }
+    .result.invalid {
+      display: block;
+      background: var(--invalid-bg);
+      border-color: var(--invalid-border);
+    }
+    .status-badge {
+      font-weight: 700;
+      font-size: 1.1rem;
+      margin-bottom: 0.75rem;
+    }
+    .valid .status-badge { color: var(--valid-text); }
+    .invalid .status-badge { color: var(--invalid-text); }
+    dl {
+      margin: 0;
+      display: grid;
+      grid-template-columns: 140px 1fr;
+      gap: 0.4rem 0.75rem;
+      font-size: 0.86rem;
+    }
+    dt {
+      color: var(--muted);
+      font-weight: 600;
+    }
+    dd {
+      margin: 0;
+      word-break: break-all;
+      font-family: ui-monospace, SFMono-Regular, Menlo, monospace;
+    }
+    .note {
+      margin-top: 1.5rem;
+      font-size: 0.8rem;
+      color: var(--muted);
+    }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>Proof Picture — Offline Verifier</h1>
+    <p class="subtitle">
+      100% local verification using Web Crypto (<code>SHA-256</code> + <code>Ed25519</code>). Zero uploads, zero network calls.
+    </p>
+
+    <div class="dropzone" id="dropzone">
+      <p><strong>Drop a Proof Folder (.zip)</strong></p>
+      <p style="color: var(--muted); font-size: 0.88rem;">
+        Or drop/select both the sealed file (<code>.png</code> / <code>.pdf</code>) and <code>proof-manifest.json</code>
+      </p>
+      <label class="btn" for="fileInput">Choose File(s)</label>
+      <input id="fileInput" type="file" multiple accept=".zip,.png,.pdf,.json" />
+    </div>
+
+    <details>
+      <summary>Advanced: Custom Public Key Override (Optional)</summary>
+      <div class="field">
+        <label for="pubkeyInput">Ed25519 SPKI Public Key (Base64) — leave blank to use pinned Proof Picture keys</label>
+        <input id="pubkeyInput" type="text" placeholder="MCowBQYDK2VwAyEA..." />
+      </div>
+    </details>
+
+    <section class="result" id="resultBox" aria-live="polite">
+      <div class="status-badge" id="statusBadge"></div>
+      <dl id="detailsList"></dl>
+    </section>
+
+    <p class="note">
+      Limitation: Verification proves post-capture byte integrity from the notary timestamp onward. It does not prevent pre-capture webpage edits (e.g., DevTools Inspect Element).
+    </p>
+  </main>
+
+  <script>
+    (() => {
+      const PINNED_NOTARY_PUBLIC_KEYS = {
+        "notary-2026q4-dev": "MCowBQYDK2VwAyEAMKjjmCkxOX2/yvZT38r7BFfAdhZbYcF8lyHAc3HCmsE=",
+        "notary-2026q4-prod": "MCowBQYDK2VwAyEA+jSMyNZ7+dm7kEc0mQimUkAhRHyQuSDszpV19VVUt4c=",
+      };
+
+      const SEALED_PNG_FILENAME = "capture-redacted-stamped.png";
+      const SEALED_PDF_FILENAME = "document-redacted-sealed.pdf";
+      const PROOF_MANIFEST_FILENAME = "proof-manifest.json";
+      const HOW_TO_VERIFY_FILENAME = "HOW-TO-VERIFY.txt";
+      const MAX_ZIP_ENTRIES = 50;
+      const MAX_ZIP_UNCOMPRESSED_BYTES = 100 * 1024 * 1024;
+      const MAX_ZIP_MANIFEST_BYTES = 2 * 1024 * 1024;
+
+      const dropzone = document.getElementById("dropzone");
+      const fileInput = document.getElementById("fileInput");
+      const pubkeyInput = document.getElementById("pubkeyInput");
+      const resultBox = document.getElementById("resultBox");
+      const statusBadge = document.getElementById("statusBadge");
+      const detailsList = document.getElementById("detailsList");
+
+      function isSafeArchiveBasename(name) {
+        if (!name || name.length > 128) return false;
+        if (name.includes("/") || name.includes("\\") || name.includes("..") || name.includes("\0")) return false;
+        return !/[\x00-\x1f\x7f]/.test(name);
+      }
+
+      function base64ToBytes(b64) {
+        const bin = atob(b64.trim());
+        const out = new Uint8Array(bin.length);
+        for (let i = 0; i < bin.length; i++) out[i] = bin.charCodeAt(i);
+        return out;
+      }
+
+      function base64UrlToBytes(b64u) {
+        const norm = b64u.trim().replace(/-/g, "+").replace(/_/g, "/");
+        const pad = norm.length % 4 === 0 ? "" : "=".repeat(4 - (norm.length % 4));
+        return base64ToBytes(norm + pad);
+      }
+
+      async function sha256Hex(bytes) {
+        const digest = await crypto.subtle.digest("SHA-256", bytes);
+        const view = new Uint8Array(digest);
+        let hex = "";
+        for (let i = 0; i < view.length; i++) {
+          hex += view[i].toString(16).padStart(2, "0");
+        }
+        return hex;
+      }
+
+      async function inflateRaw(compressedBytes) {
+        if (typeof DecompressionStream === "undefined") {
+          throw new Error("This browser does not support DecompressionStream('deflate-raw').");
+        }
+        const ds = new DecompressionStream("deflate-raw");
+        const writer = ds.writable.getWriter();
+        writer.write(compressedBytes);
+        writer.close();
+        const ab = await new Response(ds.readable).arrayBuffer();
+        return new Uint8Array(ab);
+      }
+
+      async function extractZipEntries(zipBytes) {
+        if (zipBytes.byteLength < 22) throw new Error("Invalid .zip file: too small.");
+        const view = new DataView(zipBytes.buffer, zipBytes.byteOffset, zipBytes.byteLength);
+        const minOffset = Math.max(0, zipBytes.byteLength - 65557);
+        let eocdOffset = -1;
+        for (let i = zipBytes.byteLength - 22; i >= minOffset; i--) {
+          if (view.getUint32(i, true) === 0x06054b50) {
+            eocdOffset = i;
+            break;
+          }
+        }
+        if (eocdOffset === -1) throw new Error("Invalid .zip file: End of Central Directory not found.");
+
+        const totalEntries = view.getUint16(eocdOffset + 10, true);
+        const cdOffset = view.getUint32(eocdOffset + 16, true);
+        if (totalEntries > MAX_ZIP_ENTRIES) throw new Error("Invalid evidence bundle: too many entries.");
+        if (cdOffset >= eocdOffset) throw new Error("Invalid .zip file: malformed Central Directory.");
+
+        const decoder = new TextDecoder("utf-8");
+        const entries = {};
+        let cursor = cdOffset;
+        let declaredTotal = 0;
+        let actualTotal = 0;
+
+        for (let idx = 0; idx < totalEntries; idx++) {
+          if (cursor + 46 > eocdOffset || view.getUint32(cursor, true) !== 0x02014b50) {
+            throw new Error("Invalid .zip file: malformed Central Directory header.");
+          }
+          const method = view.getUint16(cursor + 10, true);
+          const compSize = view.getUint32(cursor + 20, true);
+          const uncompSize = view.getUint32(cursor + 24, true);
+          const nameLen = view.getUint16(cursor + 28, true);
+          const extraLen = view.getUint16(cursor + 30, true);
+          const commentLen = view.getUint16(cursor + 32, true);
+          const lfhOffset = view.getUint32(cursor + 42, true);
+
+          const nameStart = cursor + 46;
+          const nameEnd = nameStart + nameLen;
+          if (nameEnd > eocdOffset) throw new Error("Invalid .zip file: truncated entry name.");
+          const name = decoder.decode(zipBytes.subarray(nameStart, nameEnd));
+          cursor = nameEnd + extraLen + commentLen;
+
+          declaredTotal += uncompSize;
+          if (declaredTotal > MAX_ZIP_UNCOMPRESSED_BYTES) {
+            throw new Error("Invalid evidence bundle: exceeds 100 MB limit.");
+          }
+          if ((name === PROOF_MANIFEST_FILENAME || name === HOW_TO_VERIFY_FILENAME) && uncompSize > MAX_ZIP_MANIFEST_BYTES) {
+            throw new Error("Invalid evidence bundle: metadata file exceeds size limit.");
+          }
+          if (!isSafeArchiveBasename(name)) continue;
+
+          if (lfhOffset + 30 > cdOffset || view.getUint32(lfhOffset, true) !== 0x04034b50) {
+            throw new Error(`Invalid .zip file: malformed local header for "${name}".`);
+          }
+          const lfhNameLen = view.getUint16(lfhOffset + 26, true);
+          const lfhExtraLen = view.getUint16(lfhOffset + 28, true);
+          const dataStart = lfhOffset + 30 + lfhNameLen + lfhExtraLen;
+          const dataEnd = dataStart + compSize;
+          if (dataEnd > cdOffset) throw new Error(`Invalid .zip file: truncated data for "${name}".`);
+
+          const slice = zipBytes.subarray(dataStart, dataEnd);
+          let content;
+          if (method === 0) {
+            content = new Uint8Array(slice);
+          } else if (method === 8) {
+            content = await inflateRaw(slice);
+          } else {
+            throw new Error(`Unsupported ZIP compression method (${method}) for "${name}".`);
+          }
+
+          actualTotal += content.byteLength;
+          if (actualTotal > MAX_ZIP_UNCOMPRESSED_BYTES) {
+            throw new Error("Invalid evidence bundle: decompressed content exceeds 100 MB limit.");
+          }
+          entries[name] = content;
+        }
+        return entries;
+      }
+
+      async function verifyBundle(artifactBytes, filename, manifestJson) {
+        const computedSha256 = await sha256Hex(artifactBytes);
+        let parsed;
+        try {
+          parsed = JSON.parse(manifestJson);
+        } catch {
+          return { valid: false, filename, computedSha256, reason: "Manifest/receipt is not valid JSON." };
+        }
+
+        let notary = null;
+        let manifestSha = null;
+        if (parsed && parsed.version === 1 && typeof parsed.signedPayload === "string") {
+          notary = parsed;
+        } else {
+          if (!parsed || parsed.schemaVersion !== "1.0") {
+            return { valid: false, filename, computedSha256, reason: "Unsupported or invalid proof-manifest.json schemaVersion." };
+          }
+          const topSha = typeof parsed.sha256 === "string" ? parsed.sha256.toLowerCase() : null;
+          const artSha = parsed.artifact && typeof parsed.artifact.sha256 === "string" ? parsed.artifact.sha256.toLowerCase() : null;
+          if (topSha && artSha && topSha !== artSha) {
+            return { valid: false, filename, computedSha256, reason: "Manifest sha256 disagrees with artifact.sha256." };
+          }
+          manifestSha = artSha || topSha;
+          if (manifestSha && manifestSha !== computedSha256) {
+            return { valid: false, filename, computedSha256, reason: "Artifact SHA-256 does not match manifest sha256 (file was modified)." };
+          }
+          notary = parsed.notary || null;
+        }
+
+        if (!notary) {
+          return { valid: false, filename, computedSha256, reason: "Manifest has no Blind Notary receipt." };
+        }
+        if (notary.mode === "sandbox_demo" || notary.keyId === "sandbox_demo" || (typeof notary.receiptId === "string" && notary.receiptId.startsWith("sandbox-demo-"))) {
+          return { valid: false, filename, computedSha256, keyId: notary.keyId, receiptId: notary.receiptId, serverUtc: notary.serverUtc, reason: "Practice Sandbox demo seal — not a live Ed25519 notary signature." };
+        }
+        if (notary.version !== 1 || typeof notary.receiptId !== "string" || typeof notary.keyId !== "string" || typeof notary.serverUtc !== "string" || typeof notary.signedPayload !== "string" || typeof notary.signatureBase64Url !== "string") {
+          return { valid: false, filename, computedSha256, reason: "Notary receipt is malformed or missing required fields." };
+        }
+
+        const parts = notary.signedPayload.split("|");
+        if (parts.length !== 5 || parts[0] !== "v1") {
+          return { valid: false, filename, computedSha256, keyId: notary.keyId, receiptId: notary.receiptId, serverUtc: notary.serverUtc, reason: "Signed payload does not match canonical v1 format." };
+        }
+        const [, pReceiptId, pSha, pUtc, pKeyId] = parts;
+        if (pReceiptId !== notary.receiptId || pUtc !== notary.serverUtc || pKeyId !== notary.keyId) {
+          return { valid: false, filename, computedSha256, keyId: notary.keyId, receiptId: notary.receiptId, serverUtc: notary.serverUtc, reason: "Notary receipt metadata disagrees with signedPayload." };
+        }
+        if (!/^[a-f0-9]{64}$/.test((pSha || "").toLowerCase()) || pSha.toLowerCase() !== computedSha256) {
+          return { valid: false, filename, computedSha256, keyId: notary.keyId, receiptId: notary.receiptId, serverUtc: notary.serverUtc, reason: "Signed SHA-256 differs from artifact SHA-256 (artifact was altered)." };
+        }
+
+        const overrideKey = pubkeyInput.value.trim();
+        const spkiB64 = overrideKey || PINNED_NOTARY_PUBLIC_KEYS[notary.keyId];
+        if (!spkiB64) {
+          return { valid: false, filename, computedSha256, keyId: notary.keyId, receiptId: notary.receiptId, serverUtc: notary.serverUtc, reason: `Key "${notary.keyId}" is not in the pinned keyring.` };
+        }
+
+        try {
+          const spkiBytes = base64ToBytes(spkiB64);
+          const pubKey = await crypto.subtle.importKey("spki", spkiBytes, { name: "Ed25519" }, false, ["verify"]);
+          const payloadBytes = new TextEncoder().encode(notary.signedPayload);
+          const sigBytes = base64UrlToBytes(notary.signatureBase64Url);
+          const ok = await crypto.subtle.verify({ name: "Ed25519" }, pubKey, sigBytes, payloadBytes);
+          return ok
+            ? { valid: true, filename, computedSha256, keyId: notary.keyId, receiptId: notary.receiptId, serverUtc: notary.serverUtc }
+            : { valid: false, filename, computedSha256, keyId: notary.keyId, receiptId: notary.receiptId, serverUtc: notary.serverUtc, reason: "Ed25519 signature is cryptographically invalid." };
+        } catch (err) {
+          return { valid: false, filename, computedSha256, keyId: notary.keyId, receiptId: notary.receiptId, serverUtc: notary.serverUtc, reason: `Web Crypto Ed25519 error: ${err.message || err}` };
+        }
+      }
+
+      function renderResult(res) {
+        resultBox.className = "result " + (res.valid ? "valid" : "invalid");
+        statusBadge.textContent = res.valid ? "VALID — Signature & SHA-256 Verified" : "INVALID — Verification Failed";
+        detailsList.innerHTML = "";
+        const rows = [
+          ["File", res.filename || "—"],
+          ["SHA-256", res.computedSha256 || "—"],
+          ["Timestamp UTC", res.serverUtc || "—"],
+          ["Key ID", res.keyId || "—"],
+          ["Receipt ID", res.receiptId || "—"],
+        ];
+        if (!res.valid && res.reason) {
+          rows.push(["Reason", res.reason]);
+        }
+        for (const [k, v] of rows) {
+          const dt = document.createElement("dt");
+          dt.textContent = k;
+          const dd = document.createElement("dd");
+          dd.textContent = v;
+          detailsList.appendChild(dt);
+          detailsList.appendChild(dd);
+        }
+      }
+
+      async function handleFiles(fileList) {
+        const files = Array.from(fileList || []);
+        if (files.length === 0) return;
+
+        try {
+          if (files.length === 1 && files[0].name.toLowerCase().endsWith(".zip")) {
+            const buf = new Uint8Array(await files[0].arrayBuffer());
+            const entries = await extractZipEntries(buf);
+            const manifestBytes = entries[PROOF_MANIFEST_FILENAME];
+            if (!manifestBytes) throw new Error(`Missing ${PROOF_MANIFEST_FILENAME} inside .zip.`);
+            const manifestJson = new TextDecoder("utf-8").decode(manifestBytes);
+            const parsed = JSON.parse(manifestJson);
+            const expected = (parsed.artifact && parsed.artifact.filename) || parsed.filename || SEALED_PNG_FILENAME;
+            const artBytes = entries[expected] || entries[SEALED_PNG_FILENAME] || entries[SEALED_PDF_FILENAME];
+            if (!artBytes) throw new Error(`Missing sealed artifact (${expected}) inside .zip.`);
+            const artName = entries[expected] ? expected : (entries[SEALED_PNG_FILENAME] ? SEALED_PNG_FILENAME : SEALED_PDF_FILENAME);
+            renderResult(await verifyBundle(artBytes, artName, manifestJson));
+            return;
+          }
+
+          if (files.length === 2) {
+            const jsonFile = files.find((f) => f.name.toLowerCase().endsWith(".json"));
+            const artFile = files.find((f) => !f.name.toLowerCase().endsWith(".json"));
+            if (!jsonFile || !artFile) {
+              throw new Error("Select one artifact (.png/.pdf) and one receipt/manifest (.json).");
+            }
+            const artBytes = new Uint8Array(await artFile.arrayBuffer());
+            const manifestJson = await jsonFile.text();
+            renderResult(await verifyBundle(artBytes, artFile.name, manifestJson));
+            return;
+          }
+
+          throw new Error("Drop a single .zip Proof Folder, or two files (artifact + proof-manifest.json).");
+        } catch (err) {
+          renderResult({ valid: false, filename: files.map((f) => f.name).join(", "), reason: err.message || String(err) });
+        }
+      }
+
+      fileInput.addEventListener("change", (e) => handleFiles(e.target.files));
+      dropzone.addEventListener("dragover", (e) => {
+        e.preventDefault();
+        dropzone.classList.add("dragover");
+      });
+      dropzone.addEventListener("dragleave", () => dropzone.classList.remove("dragover"));
+      dropzone.addEventListener("drop", (e) => {
+        e.preventDefault();
+        dropzone.classList.remove("dragover");
+        handleFiles(e.dataTransfer.files);
+      });
+    })();
+  </script>
+</body>
+</html>
