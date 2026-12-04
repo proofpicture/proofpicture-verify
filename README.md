@@ -34,6 +34,6 @@ node test.mjs
 ## Links
 
 - Live Web Verifier: https://proofpicture.me
-- Chrome Extension: **Proof Picture** (Chrome Web Store)
+- Chrome Extension: [**Proof Picture** on Chrome Web Store](https://chromewebstore.google.com/detail/fbafnbinpmenlmehlflipjoiiebmlmpg)
 - Technical Specification: [SPEC.md](./SPEC.md)
 - License: [MIT](./LICENSE)
